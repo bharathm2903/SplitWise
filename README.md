@@ -1,70 +1,72 @@
-# Getting Started with Create React App
+# Split — React client (JavaScript)
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+Vite-powered SPA in **JavaScript** (`.js` / `.jsx`) for a Splitwise-style Rails 7 JSON API.
 
-## Available Scripts
+## Scripts
 
-In the project directory, you can run:
+- `npm run dev` — Vite dev server (default [http://localhost:5173](http://localhost:5173))
+- `npm run build` — production bundle to `dist/`
+- `npm run preview` — preview production build
+- `npm run lint` — ESLint
+- `npm test` — Vitest
 
-### `npm start`
+## Environment
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+Copy `.env.example` to `.env` and set:
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+- `VITE_API_BASE_URL` — Rails API origin without a trailing slash (e.g. `http://localhost:3000`).
 
-### `npm test`
+The same value can be documented as `NEXT_PUBLIC_API_BASE_URL` if you later add a Next.js app; this Vite app only reads `VITE_*` variables.
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+## CORS
 
-### `npm run build`
+Configure Rails (`config/initializers/cors.rb` or rack-cors) to allow your frontend origin (e.g. `http://localhost:5173`) and `Authorization` / `Content-Type` headers as needed.
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+## API client
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+- `src/lib/api/client.js` — `fetch` wrapper: **no JSON body on GET**; query string only; `Authorization: Bearer <token>` when configured.
+- Domain modules: `src/api/authApi.js`, `groupsApi.js`, `membersApi.js`, `categoriesApi.js`, `expensesApi.js`, `settlementsApi.js`, `usersApi.js`.
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+DTOs follow Rails **snake_case** in request/response objects (no separate TypeScript types file).
 
-### `npm run eject`
+## Path alias
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+`@/` maps to `src/` (see `vite.config.js` and `jsconfig.json`).
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+## Auth UI
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+Routes: `/login`, `/signup` (Splitwise-inspired layout). They call `POST /login` and `POST /signup` via `src/api/authApi.js`. The API token and optional user are stored with **Zustand `persist`** (localStorage key `split-auth`); treat this as convenient for local dev, not high-security storage—see your README / threat model for production.
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+After sign-in, `GET /users/me` hydrates the dashboard via TanStack Query (`queryKey: ['me']`).
 
-## Learn More
+## API alignment (Rails contract)
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
+The client matches your documented JSON API:
 
-To learn React, check out the [React documentation](https://reactjs.org/).
+| Area | Notes |
+|------|--------|
+| `GET /up` | Handled in `getHealth()`; empty `{}` is fine. |
+| `POST /signup` / `POST /login` | Flat `{ id, name, email, api_token, … }` normalized via `mapAuthResponse()` in `src/lib/authSession.js`. |
+| `GET /users/me` | Flat user object (or wrapped) via `normalizeSingleEntity`. |
+| `GET /groups` | Array or `{ groups }` via `extractArray`. |
+| `GET /groups/:id` | Single group or first array element. |
+| `GET /groups/common` | Empty body → `[]`. |
+| `GET /groups/:id/balances` | `?simplified=true\|false`; member-style rows. |
+| `POST /groups/:id/members` | `{ user_id, role, status }` (defaults in UI: `member` / `active`). |
+| `GET /groups/:id/expenses` | **Index only** — query params; no `GET /groups/.../expenses/:id`. |
+| `GET /expenses/:id` | Single expense (flat). |
+| `POST /expenses` | `{ expense: { group_id, splits: [...], … } }` — splits **inside** `expense`. |
+| `PATCH /expenses/:id` | Partial update (amount, splits, settled, …). |
+| `DELETE /expenses/:id` | Delete expense (flat). |
+| `GET /expenses` | Optional `group_id`, filters (see API cheat sheet). |
+| `POST /categories` | `{ category: { icon, name, group_id } }`. |
+| `GET/POST /settlements`, `POST /settlements/batch`, `POST /expenses/:id/settlement`, `DELETE /settlements/:id` | See `src/api/settlementsApi.js`. |
 
-### Code Splitting
+Tune **`src/constants/domain.js`** (`SETTLE_UP_STRATEGIES`, `SPLIT_TYPES`, `EXPENSE_STATUS_WHEN_PAID` / `EXPENSE_STATUS_WHEN_UNPAID` for mark-paid) if Rails enums differ.
 
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
+## UI routes (authenticated)
 
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+- `/groups` — list from `GET /groups`
+- `/groups/new` — `POST /groups`
+- `/groups/:groupId` — tabs: overview, members & balances, simplified balances, expenses, categories + add member
+- `/groups/:groupId/expenses/new` — `POST /expenses` with equal-split helper
